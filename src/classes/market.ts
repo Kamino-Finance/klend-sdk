@@ -66,6 +66,7 @@ import { ObligationZP } from '../@codegen/klend/zero_padding';
 import { checkArrayNotEmpty, checkDefined } from '../utils/validations';
 import { Buffer } from 'buffer';
 import { kaminoCdn } from './cdnClient';
+import { obligationTagMemcmpBytes } from '../utils/obligationTag';
 
 export type KaminoMarketRpcApi = GetAccountInfoApi &
   GetMultipleAccountsApi &
@@ -1111,7 +1112,7 @@ export class KaminoMarket {
       filters.push({
         memcmp: {
           offset: 8n,
-          bytes: base58Decoder.decode(new BN(tag).toBuffer()) as Base58EncodedBytes,
+          bytes: obligationTagMemcmpBytes(tag),
           encoding: 'base58',
         },
       });
@@ -1186,7 +1187,7 @@ export class KaminoMarket {
       filters.push({
         memcmp: {
           offset: 8n,
-          bytes: base58Decoder.decode(new BN(tag).toBuffer()) as Base58EncodedBytes,
+          bytes: obligationTagMemcmpBytes(tag),
           encoding: 'base58',
         },
       });
@@ -1248,7 +1249,7 @@ export class KaminoMarket {
           {
             memcmp: {
               offset: 8n,
-              bytes: base58Decoder.decode(new BN(tag).toBuffer()) as Base58EncodedBytes,
+              bytes: obligationTagMemcmpBytes(tag),
               encoding: 'base58',
             },
           },
@@ -1642,7 +1643,7 @@ export class KaminoMarket {
           {
             memcmp: {
               offset: 8n,
-              bytes: base58Decoder.decode(new BN(tag).toBuffer()) as Base58EncodedBytes,
+              bytes: obligationTagMemcmpBytes(tag),
               encoding: 'base58',
             },
           },
