@@ -4,6 +4,7 @@ import { Address, Instruction, Rpc, GetMultipleAccountsApi, Account, isAddress }
 import { batchFetch } from '@kamino-finance/kliquidity-sdk';
 import { getSetComputeUnitLimitInstruction, getSetComputeUnitPriceInstruction } from '@solana-program/compute-budget';
 import { AddressLookupTable, fetchAllAddressLookupTable } from '@solana-program/address-lookup-table';
+import { DEFAULT_MAX_COMPUTE_UNITS } from './constants';
 import { COMPUTE_BUDGET_PROGRAM_ID } from './pubkey';
 // Type-only import: erased at compile time, so it introduces no runtime dependency on (and no import cycle with)
 // the higher-level leverage module — these stubs are values but their provider TYPES live there.
@@ -20,7 +21,25 @@ export async function getLookupTableAccounts(
   return batchFetch(addresses, (batch) => fetchAllAddressLookupTable(rpc, batch));
 }
 
-export const getComputeBudgetAndPriorityFeeIxs = (units: number, priorityFeeLamports?: Decimal): Instruction[] => {
+function limitWithMargin(unitsConsumed: bigint | undefined): number {
+  if (typeof unitsConsumed !== 'bigint' || unitsConsumed <= 0n || unitsConsumed > BigInt(DEFAULT_MAX_COMPUTE_UNITS)) {
+    throw new RangeError('Expected positive unitsConsumed within the transaction compute limit');
+  }
+  return Math.min(DEFAULT_MAX_COMPUTE_UNITS, Math.ceil((Number(unitsConsumed) * 11) / 10));
+}
+
+/**
+ * Pass a fixed limit or the value returned by Kit's simulateTransaction for the same transaction.
+ * Simulated usage gets a 10% margin up to the transaction maximum. The optional fee is the total in lamports.
+ */
+export const getComputeBudgetAndPriorityFeeIxs = (
+  budget: number | { readonly err: unknown; readonly unitsConsumed?: bigint },
+  priorityFeeLamports?: Decimal
+): Instruction[] => {
+  if (typeof budget !== 'number' && budget.err !== null) {
+    throw new Error('Cannot estimate the compute budget from a failed simulation');
+  }
+  const units = typeof budget === 'number' ? budget : limitWithMargin(budget.unitsConsumed);
   const ixs: Instruction[] = [];
   ixs.push(getSetComputeUnitLimitInstruction({ units }));
 
