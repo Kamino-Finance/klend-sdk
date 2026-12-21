@@ -32,7 +32,8 @@ import {
   ScopePriceRefreshConfig,
   U64_MAX,
   createAtasIdempotent,
-  getAssociatedTokenAddress,
+  getWrappedSolAta,
+  deriveAta,
   getComputeBudgetAndPriorityFeeIxs,
   getTransferWsolIxs,
   KlendAccountsResult,
@@ -599,7 +600,7 @@ async function buildDepositWithLeverageIxsCollFlash<QuoteResponse>(
     fillWsolAtaIxs.push(
       ...getTransferWsolIxs(
         owner,
-        await getAssociatedTokenAddress(WRAPPED_SOL_MINT, owner.address),
+        await getWrappedSolAta(owner.address),
         lamports(BigInt(toLamports(calcs.initDepositInSol, SOL_DECIMALS).ceil().toString()))
       )
     );
@@ -712,7 +713,7 @@ async function buildDepositWithLeverageIxsDebtFlash<QuoteResponse>(
     fillWsolAtaIxs.push(
       ...getTransferWsolIxs(
         owner,
-        await getAssociatedTokenAddress(WRAPPED_SOL_MINT, owner.address),
+        await getWrappedSolAta(owner.address),
         lamports(BigInt(toLamports(calcs.initDepositInSol, SOL_DECIMALS).ceil().toString()))
       )
     );
@@ -1176,11 +1177,11 @@ export async function buildWithdrawWithLeverageIxsDebtFlash<QuoteResponse>(
 ): Promise<LeverageIxsOutput[]> {
   const collTokenMint = collReserve.getLiquidityMint();
   const debtTokenMint = debtReserve.getLiquidityMint();
-  const debtTokenAta = await getAssociatedTokenAddress(
-    debtTokenMint,
-    owner.address,
-    debtReserve.getLiquidityTokenProgram()
-  );
+  const debtTokenAta = await deriveAta({
+    mint: debtTokenMint,
+    owner: owner.address,
+    tokenProgram: debtReserve.getLiquidityTokenProgram(),
+  });
   // 1. Create atas & budget txns & user metadata
 
   const { budgetIxs, createAtasIxs } = await getSetupIxs(
@@ -1194,7 +1195,7 @@ export async function buildWithdrawWithLeverageIxsDebtFlash<QuoteResponse>(
 
   const closeWsolAtaIxs: Instruction[] = [];
   if (depositTokenIsSol || debtTokenMint === WRAPPED_SOL_MINT) {
-    const wsolAta = await getAssociatedTokenAddress(WRAPPED_SOL_MINT, owner.address);
+    const wsolAta = await getWrappedSolAta(owner.address);
     closeWsolAtaIxs.push(
       getCloseAccountInstruction(
         {
@@ -1216,7 +1217,7 @@ export async function buildWithdrawWithLeverageIxsDebtFlash<QuoteResponse>(
     fillWsolAtaIxs.push(
       ...getTransferWsolIxs(
         owner,
-        await getAssociatedTokenAddress(WRAPPED_SOL_MINT, owner.address),
+        await getWrappedSolAta(owner.address),
         lamports(BigInt(toLamports(balanceToWrap, SOL_DECIMALS).ceil().toString()))
       )
     );
@@ -1331,7 +1332,7 @@ async function buildWithdrawWithLeverageIxsCollFlash<QuoteResponse>(
 
   const closeWsolAtaIxs: Instruction[] = [];
   if (depositTokenIsSol || collTokenMint === WRAPPED_SOL_MINT) {
-    const wsolAta = await getAssociatedTokenAddress(WRAPPED_SOL_MINT, owner.address);
+    const wsolAta = await getWrappedSolAta(owner.address);
     closeWsolAtaIxs.push(
       getCloseAccountInstruction(
         {
@@ -1351,7 +1352,7 @@ async function buildWithdrawWithLeverageIxsCollFlash<QuoteResponse>(
     fillWsolAtaIxs.push(
       ...getTransferWsolIxs(
         owner,
-        await getAssociatedTokenAddress(WRAPPED_SOL_MINT, owner.address),
+        await getWrappedSolAta(owner.address),
         lamports(BigInt(toLamports(balanceToWrap, SOL_DECIMALS).ceil().toString()))
       )
     );
@@ -2108,11 +2109,11 @@ async function buildIncreaseLeverageIxsCollFlash<QuoteResponse>(
   const collTokenMint = collReserve.getLiquidityMint();
   const debtReserve = kaminoMarket.getExistingReserveByAddress(debtReserveAddress);
   const debtTokenMint = debtReserve.getLiquidityMint();
-  const collTokenAta = await getAssociatedTokenAddress(
-    collTokenMint,
-    owner.address,
-    collReserve.getLiquidityTokenProgram()
-  );
+  const collTokenAta = await deriveAta({
+    mint: collTokenMint,
+    owner: owner.address,
+    tokenProgram: collReserve.getLiquidityTokenProgram(),
+  });
 
   // 1. Create atas & budget txns
   const { budgetIxs, createAtasIxs } = await getSetupIxs(
@@ -2339,7 +2340,7 @@ async function buildDecreaseLeverageIxsDebtFlash<QuoteResponse>(
   const closeWsolAtaIxs: Instruction[] = [];
   const fillWsolAtaIxs: Instruction[] = [];
   if (debtTokenMint === WRAPPED_SOL_MINT) {
-    const wsolAta = await getAssociatedTokenAddress(WRAPPED_SOL_MINT, owner.address);
+    const wsolAta = await getWrappedSolAta(owner.address);
 
     closeWsolAtaIxs.push(
       getCloseAccountInstruction(
@@ -2494,7 +2495,7 @@ async function buildDecreaseLeverageIxsCollFlash<QuoteResponse>(
   const closeWsolAtaIxs: Instruction[] = [];
   const fillWsolAtaIxs: Instruction[] = [];
   if (collTokenMint === WRAPPED_SOL_MINT) {
-    const wsolAta = await getAssociatedTokenAddress(WRAPPED_SOL_MINT, owner.address);
+    const wsolAta = await getWrappedSolAta(owner.address);
 
     closeWsolAtaIxs.push(
       getCloseAccountInstruction(

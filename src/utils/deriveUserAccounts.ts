@@ -1,5 +1,6 @@
+import { TOKEN_PROGRAM_ADDRESS } from '@solana-program/token';
 import { Address } from '@solana/kit';
-import { getAssociatedTokenAddress } from './ata';
+import { deriveAta } from './ata';
 import { userMetadataPda, referrerTokenStatePda, obligationFarmStatePda } from './seeds';
 import { DEFAULT_PUBLIC_KEY, isNotNullPubkey } from './pubkey';
 import { VanillaObligation, MultiplyObligation, LeverageObligation, LendingObligation } from './ObligationType';
@@ -16,6 +17,8 @@ type MintPair = { coll: Address; debt: Address; obligationPda?: Address };
 
 export type DeriveUserAccountsParams = {
   wallet: Address;
+  /** Token programs for reserve liquidity and additional mints. Unlisted mints use SPL Token. */
+  tokenProgramsByMint?: ReadonlyMap<Address, Address>;
   /** KLend-specific context. Omit if tx doesn't touch KLend. */
   klend?: {
     market: Address;
@@ -34,16 +37,21 @@ export type DeriveUserAccountsParams = {
 
 /**
  * Deterministically derives all user-specific accounts for a Kamino transaction.
+ * This helper does not fetch mint accounts. For Token-2022 mints, supply
+ * `tokenProgramsByMint: new Map([[mint, TOKEN_2022_PROGRAM_ADDRESS]])`.
+ * Reserve collateral mints always use the original SPL Token program.
  * Pass the result as `userAccounts` to POST /luts/find-minimal.
  * Over-deriving is safe — the API only uses userAccounts to filter uncovered addresses.
  */
 export async function deriveUserAccounts(params: DeriveUserAccountsParams): Promise<Address[]> {
-  const { wallet, klend, additionalMints = [] } = params;
+  const { wallet, klend, additionalMints = [], tokenProgramsByMint } = params;
+  const userAta = (mint: Address) =>
+    deriveAta({ mint, owner: wallet, tokenProgram: tokenProgramsByMint?.get(mint) ?? TOKEN_PROGRAM_ADDRESS });
 
   // Run additional ATAs and klend derivation in parallel
   const [additionalAtas, klendAddresses] = await Promise.all([
-    Promise.all(additionalMints.map((mint) => getAssociatedTokenAddress(mint, wallet))),
-    klend ? deriveKlendUserAccounts(klend, wallet) : Promise.resolve([]),
+    Promise.all(additionalMints.map(userAta)),
+    klend ? deriveKlendUserAccounts(klend, wallet, userAta) : Promise.resolve([]),
   ]);
 
   const addresses = new Set<Address>([wallet, ...additionalAtas, ...klendAddresses]);
@@ -53,7 +61,8 @@ export async function deriveUserAccounts(params: DeriveUserAccountsParams): Prom
 
 async function deriveKlendUserAccounts(
   klend: NonNullable<DeriveUserAccountsParams['klend']>,
-  wallet: Address
+  wallet: Address,
+  userAta: (mint: Address) => Promise<Address>
 ): Promise<Address[]> {
   const { market, programId, reservesInfo, multiplyMints = [], leverageMints = [], referrer } = klend;
 
@@ -66,8 +75,8 @@ async function deriveKlendUserAccounts(
   // Per-reserve: all derivations in a single Promise.all
   const reservePromises = reservesInfo.map(async (reserve) => {
     const promises: Promise<Address>[] = [
-      getAssociatedTokenAddress(reserve.mint, wallet),
-      getAssociatedTokenAddress(reserve.cTokenMint, wallet),
+      userAta(reserve.mint),
+      deriveAta({ mint: reserve.cTokenMint, owner: wallet, tokenProgram: TOKEN_PROGRAM_ADDRESS }),
       new LendingObligation(reserve.mint, programId).toPda(market, wallet),
     ];
 

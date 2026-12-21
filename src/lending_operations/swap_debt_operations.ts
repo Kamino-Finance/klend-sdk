@@ -17,7 +17,7 @@ import {
   ACCOUNT_DISCOVERY_SWAPPER,
   createAtasIdempotent,
   DEFAULT_MAX_COMPUTE_UNITS,
-  getAssociatedTokenAddress,
+  getWrappedSolAta,
   getComputeBudgetAndPriorityFeeIxs,
   getObligationType,
   KlendAccountsResult,
@@ -1131,7 +1131,7 @@ async function getAtaCloseIxs(context: SwapDebtContext<any>) {
     context.sourceDebtReserve.getLiquidityMint() === WRAPPED_SOL_MINT ||
     context.targetDebtReserve.getLiquidityMint() === WRAPPED_SOL_MINT
   ) {
-    const wsolAta = await getAssociatedTokenAddress(WRAPPED_SOL_MINT, context.owner.address);
+    const wsolAta = await getWrappedSolAta(context.owner.address);
     ataCloseIxs.push(
       getCloseAccountInstruction(
         { account: wsolAta, owner: context.owner, destination: context.owner.address },
@@ -1930,7 +1930,7 @@ async function getMultiplyAtaCloseIxs(context: SwapDebtContext<any>, collReserve
     // Closing a native-mint (WSOL) token account is the standard unwrap: it transfers the *entire* remaining
     // balance (including any leftover collateral dust we deliberately did not re-deposit) back to the owner as SOL
     // and closes the account. Unlike non-native mints, close does not require a zero balance here.
-    const wsolAta = await getAssociatedTokenAddress(WRAPPED_SOL_MINT, context.owner.address);
+    const wsolAta = await getWrappedSolAta(context.owner.address);
     ataCloseIxs.push(
       getCloseAccountInstruction(
         { account: wsolAta, owner: context.owner, destination: context.owner.address },

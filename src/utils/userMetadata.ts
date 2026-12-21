@@ -17,7 +17,7 @@ import {
   MultiplyObligation,
   createLookupTableIx,
   extendLookupTableIxs,
-  getAssociatedTokenAddress,
+  deriveAta,
   initUserMetadata,
   referrerTokenStatePda,
   userMetadataPda,
@@ -30,6 +30,7 @@ import {
 } from '../lib';
 import { KaminoReserve } from '../classes/reserve';
 import { Buffer } from 'buffer';
+import { TOKEN_PROGRAM_ADDRESS } from '@solana-program/token';
 import { SYSTEM_PROGRAM_ADDRESS } from '@solana-program/system';
 import { SYSVAR_RENT_ADDRESS } from '@solana/sysvars';
 import { fetchAddressLookupTable } from '@solana-program/address-lookup-table';
@@ -203,7 +204,14 @@ const getUserLookupTableAddresses = async (
   // reserve mint ATAs
   const mintsAtas: { address: Address; log: string }[] = await Promise.all(
     dedupMints.map(async (mint) => {
-      return { address: await getAssociatedTokenAddress(mint, user), log: 'ata for mint ' + mint.toString() };
+      return {
+        address: await deriveAta({
+          mint,
+          owner: user,
+          tokenProgram: kaminoMarket.getLiquidityTokenProgramByMint(mint),
+        }),
+        log: 'ata for mint ' + mint.toString(),
+      };
     })
   );
   addresses.push(...mintsAtas);
@@ -212,7 +220,7 @@ const getUserLookupTableAddresses = async (
     reserves.map(async (reserve) => {
       const ctokenMint = reserve.getCTokenMint();
       return {
-        address: await getAssociatedTokenAddress(ctokenMint, user),
+        address: await deriveAta({ mint: ctokenMint, owner: user, tokenProgram: TOKEN_PROGRAM_ADDRESS }),
         log: 'ctoken ata for reserve ' + reserve.address.toString(),
       };
     })

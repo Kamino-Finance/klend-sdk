@@ -67,7 +67,7 @@ import {
   createAtasIdempotent,
   createLookupTableIx,
   DEFAULT_PUBLIC_KEY,
-  getAssociatedTokenAddress,
+  deriveAta,
   getEventAuthorityPda,
   globalConfigPda,
   isNotNullPubkey,
@@ -354,18 +354,8 @@ export class KaminoAction {
 
   private static async getUserAccountAddresses(owner: Address, reserve: Reserve) {
     const [userTokenAccountAddress, userCollateralAccountAddress] = await Promise.all([
-      getAssociatedTokenAddress(
-        reserve.liquidity.mintPubkey,
-        owner,
-        reserve.liquidity.tokenProgram,
-        ASSOCIATED_TOKEN_PROGRAM_ADDRESS
-      ),
-      getAssociatedTokenAddress(
-        reserve.collateral.mintPubkey,
-        owner,
-        TOKEN_PROGRAM_ADDRESS,
-        ASSOCIATED_TOKEN_PROGRAM_ADDRESS
-      ),
+      deriveAta({ mint: reserve.liquidity.mintPubkey, owner, tokenProgram: reserve.liquidity.tokenProgram }),
+      deriveAta({ mint: reserve.collateral.mintPubkey, owner, tokenProgram: TOKEN_PROGRAM_ADDRESS }),
     ]);
 
     return { userTokenAccountAddress, userCollateralAccountAddress };
@@ -1710,7 +1700,11 @@ export class KaminoAction {
     progressCallbackCustomAccount1: Option<Address> = none()
   ): Promise<Instruction> {
     const lendingMarketAuthority = await kaminoMarket.getLendingMarketAuthority();
-    const userSourceCollateralTa = await getAssociatedTokenAddress(reserve.getCTokenMint(), owner.address);
+    const userSourceCollateralTa = await deriveAta({
+      mint: reserve.getCTokenMint(),
+      owner: owner.address,
+      tokenProgram: TOKEN_PROGRAM_ADDRESS,
+    });
     const withdrawTicket = await withdrawTicketPda(
       reserve.address,
       BigInt(reserve.state.withdrawQueue.nextIssuedTicketSequenceNumber.toString()),
@@ -4912,19 +4906,23 @@ export class KaminoAction {
   }
 
   getUserTokenAccountAddress(reserve: KaminoReserve): Promise<Address> {
-    return getAssociatedTokenAddress(
-      reserve.getLiquidityMint(),
-      this.owner.address,
-      reserve.getLiquidityTokenProgram()
-    );
+    return deriveAta({
+      mint: reserve.getLiquidityMint(),
+      owner: this.owner.address,
+      tokenProgram: reserve.getLiquidityTokenProgram(),
+    });
   }
 
   getTokenAccountAddressByUser(reserve: KaminoReserve, user: Address): Promise<Address> {
-    return getAssociatedTokenAddress(reserve.getLiquidityMint(), user, reserve.getLiquidityTokenProgram());
+    return deriveAta({
+      mint: reserve.getLiquidityMint(),
+      owner: user,
+      tokenProgram: reserve.getLiquidityTokenProgram(),
+    });
   }
 
   getUserCollateralAccountAddress(reserve: KaminoReserve): Promise<Address> {
-    return getAssociatedTokenAddress(reserve.getCTokenMint(), this.owner.address);
+    return deriveAta({ mint: reserve.getCTokenMint(), owner: this.owner.address, tokenProgram: TOKEN_PROGRAM_ADDRESS });
   }
 
   public static actionToIxs(action: KaminoAction): Array<Instruction> {

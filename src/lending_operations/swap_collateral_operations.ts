@@ -12,7 +12,7 @@ import {
   ACCOUNT_DISCOVERY_SWAPPER,
   createAtasIdempotent,
   DEFAULT_MAX_COMPUTE_UNITS,
-  getAssociatedTokenAddress,
+  getWrappedSolAta,
   getComputeBudgetAndPriorityFeeIxs,
   KlendAccountsResult,
   removeBudgetIxs,
@@ -1112,7 +1112,7 @@ async function getAtaCloseIxs(context: SwapCollContext<any>, debtReserve?: Kamin
     debtReserve?.getLiquidityMint() === WRAPPED_SOL_MINT;
   if (anyIsWsol) {
     const owner = context.owner;
-    const wsolAta = await getAssociatedTokenAddress(WRAPPED_SOL_MINT, owner.address);
+    const wsolAta = await getWrappedSolAta(owner.address);
     ataCloseIxs.push(
       getCloseAccountInstruction(
         { account: wsolAta, owner, destination: owner.address },

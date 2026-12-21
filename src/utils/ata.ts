@@ -19,6 +19,7 @@ import { collToLamportsDecimal, DECIMALS_SOL } from '@kamino-finance/kliquidity-
 import { TOKEN_PROGRAM_ADDRESS } from '@solana-program/token';
 import {
   ASSOCIATED_TOKEN_PROGRAM_ADDRESS,
+  type AssociatedTokenSeeds,
   findAssociatedTokenPda,
   getSyncNativeInstruction,
   getCreateAssociatedTokenIdempotentInstruction,
@@ -48,7 +49,7 @@ export async function createAssociatedTokenAccountIdempotentInstruction(
 ): Promise<[Address, Instruction]> {
   let ataAddress = ata;
   if (!ataAddress) {
-    ataAddress = await getAssociatedTokenAddress(mint, owner, tokenProgram, ASSOCIATED_TOKEN_PROGRAM_ADDRESS);
+    ataAddress = await deriveAta({ mint, owner, tokenProgram });
   }
   const createUserTokenAccountIx = getCreateAssociatedTokenIdempotentInstruction(
     {
@@ -65,21 +66,25 @@ export async function createAssociatedTokenAccountIdempotentInstruction(
   return [ataAddress, createUserTokenAccountIx];
 }
 
+export async function deriveAta(
+  seeds: AssociatedTokenSeeds,
+  associatedTokenProgramId: Address = ASSOCIATED_TOKEN_PROGRAM_ADDRESS
+): Promise<Address> {
+  const [ata] = await findAssociatedTokenPda(seeds, { programAddress: associatedTokenProgramId });
+  return ata;
+}
+
 export async function getAssociatedTokenAddress(
   mint: Address,
   owner: Address,
   tokenProgram: Address = TOKEN_PROGRAM_ADDRESS,
   associatedTokenProgramId: Address = ASSOCIATED_TOKEN_PROGRAM_ADDRESS
 ): Promise<Address> {
-  const [ata] = await findAssociatedTokenPda(
-    {
-      mint,
-      owner,
-      tokenProgram,
-    },
-    { programAddress: associatedTokenProgramId }
-  );
-  return ata;
+  return deriveAta({ mint, owner, tokenProgram }, associatedTokenProgramId);
+}
+
+export function getWrappedSolAta(owner: Address): Promise<Address> {
+  return deriveAta({ mint: WRAPPED_SOL_MINT, owner, tokenProgram: TOKEN_PROGRAM_ADDRESS });
 }
 
 export const getAtasWithCreateIxsIfMissing = async (
@@ -91,7 +96,7 @@ export const getAtasWithCreateIxsIfMissing = async (
     return { atas: [], createAtaIxs: [] };
   }
   const atas: Array<Address> = await Promise.all(
-    mints.map(async (x) => getAssociatedTokenAddress(x.mint, user.address, x.tokenProgram))
+    mints.map(({ mint, tokenProgram }) => deriveAta({ mint, owner: user.address, tokenProgram }))
   );
   const accountInfos = await rpc.getMultipleAccounts(atas).send();
   const createAtaIxs: Instruction[] = [];
@@ -180,7 +185,7 @@ export async function getTokenAccountBalanceDecimal(
   owner: Address,
   tokenProgram: Address = TOKEN_PROGRAM_ADDRESS
 ): Promise<Decimal> {
-  const ata = await getAssociatedTokenAddress(mint, owner, tokenProgram);
+  const ata = await deriveAta({ mint, owner, tokenProgram });
   const accInfo = await fetchEncodedAccount(rpc, ata);
   if (!accInfo.exists) {
     return new Decimal('0');
@@ -211,7 +216,7 @@ export const createWsolAtaIfMissing = async (
   const createIxs: Instruction[] = [];
   const closeIxs: Instruction[] = [];
 
-  const wsolAta: Address = await getAssociatedTokenAddress(WRAPPED_SOL_MINT, owner.address, tokenProgram);
+  const wsolAta: Address = await deriveAta({ mint: WRAPPED_SOL_MINT, owner: owner.address, tokenProgram });
 
   const solDeposit = amount;
   const wsolAtaAccountInfo: MaybeAccount<Token> = await fetchMaybeToken(rpc, wsolAta);

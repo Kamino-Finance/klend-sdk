@@ -37,7 +37,8 @@ import {
   CdnResources,
   CdnResourcesResponse,
   DEFAULT_PUBLIC_KEY,
-  getAssociatedTokenAddress,
+  getWrappedSolAta,
+  deriveAta,
   getEventAuthorityPda,
   getUnconfiguredOracleReserveMessage,
   hasOracleConfigured,
@@ -2775,7 +2776,7 @@ export class KaminoVaultClient {
     const selectedFarm = this.resolveSelectedSharesFarm(vaultState, farmState, flcFarmState);
 
     const tokenProgramID = vaultState.tokenProgram;
-    const userTokenAta = await getAssociatedTokenAddress(vaultState.tokenMint, user.address, tokenProgramID);
+    const userTokenAta = await getVaultTokenAta(vaultState, user.address);
     const createAtasIxs: Instruction[] = [];
     const closeAtasIxs: Instruction[] = [];
     if (vaultState.tokenMint === WRAPPED_SOL_MINT) {
@@ -2934,8 +2935,10 @@ export class KaminoVaultClient {
     const vaultState = await vault.getState();
     const selectedFarm = this.resolveSelectedSharesFarm(vaultState, farmState, flcFarmState);
     const tokenProgramID = vaultState.tokenProgram;
-    const userTokenAta = await getAssociatedTokenAddress(vaultState.tokenMint, user.address, tokenProgramID);
-    const userSharesAta = await getAssociatedTokenAddress(vaultState.sharesMint, user.address);
+    const [userTokenAta, userSharesAta] = await Promise.all([
+      getVaultTokenAta(vaultState, user.address),
+      getVaultSharesAta(vaultState, user.address),
+    ]);
     const eventAuthority = await getEventAuthorityPda(this._kaminoVaultProgramId);
 
     const depositAccounts: DepositAccounts = {
@@ -3005,8 +3008,10 @@ export class KaminoVaultClient {
   ): Promise<AllWithdrawAccounts> {
     const vaultState = await vault.getState();
     const selectedFarm = this.resolveSelectedSharesFarm(vaultState, farmState, flcFarmState);
-    const userTokenAta = await getAssociatedTokenAddress(vaultState.tokenMint, user.address, vaultState.tokenProgram);
-    const userSharesAta = await getAssociatedTokenAddress(vaultState.sharesMint, user.address);
+    const [userTokenAta, userSharesAta] = await Promise.all([
+      getVaultTokenAta(vaultState, user.address),
+      getVaultSharesAta(vaultState, user.address),
+    ]);
 
     const globalConfig = await getKvaultGlobalConfigPda(this._kaminoVaultProgramId);
     const eventAuthority = await getEventAuthorityPda(this._kaminoVaultProgramId);
@@ -4051,7 +4056,7 @@ export class KaminoVaultClient {
 
     // if the vault is for SOL return the ix to unwrap the SOL
     if (vaultState.tokenMint === WRAPPED_SOL_MINT) {
-      const userWsolAta = await getAssociatedTokenAddress(WRAPPED_SOL_MINT, user.address);
+      const userWsolAta = await getWrappedSolAta(user.address);
       const unwrapIx = getCloseAccountInstruction(
         {
           account: userWsolAta,
@@ -4102,7 +4107,7 @@ export class KaminoVaultClient {
   ): Promise<Instruction[]> {
     const vaultState = vaultStateOverride ?? (await vault.getState());
 
-    const userSharesAta = await getAssociatedTokenAddress(vaultState.sharesMint, user.address);
+    const userSharesAta = await getVaultSharesAta(vaultState, user.address);
     const [{ ata: userTokenAta, createAtaIx }] = await createAtasIdempotent(
       user,
       [
@@ -4163,7 +4168,7 @@ export class KaminoVaultClient {
     payer,
   }: BuildReserveExitIxsParams): Promise<Instruction[]> {
     const vaultReservesState = vaultReservesMap;
-    const userSharesAta = await getAssociatedTokenAddress(vaultState.sharesMint, user.address);
+    const userSharesAta = await getVaultSharesAta(vaultState, user.address);
     const [{ ata: userTokenAta, createAtaIx }] = await createAtasIdempotent(
       user,
       [
@@ -6192,7 +6197,7 @@ export class KaminoVaultClient {
     vaultState: VaultState,
     selectedFarmAddress?: Address
   ): Promise<{ userSharesAta: Address; ataBalance: Decimal; farmBalance: Decimal; totalShares: Decimal }> {
-    const userSharesAta = await getAssociatedTokenAddress(vaultState.sharesMint, user);
+    const userSharesAta = await getVaultSharesAta(vaultState, user);
     let ataBalance = new Decimal(0);
     const userSharesAtaState = await fetchMaybeToken(this.getConnection(), userSharesAta);
     if (userSharesAtaState.exists) {
@@ -9327,6 +9332,14 @@ function deduplicateVaults(vaults: KaminoVault[]): KaminoVault[] {
     seen.add(vault.address);
     return true;
   });
+}
+
+function getVaultTokenAta(vault: VaultState, owner: Address): Promise<Address> {
+  return deriveAta({ mint: vault.tokenMint, owner, tokenProgram: vault.tokenProgram });
+}
+
+function getVaultSharesAta(vault: VaultState, owner: Address): Promise<Address> {
+  return deriveAta({ mint: vault.sharesMint, owner, tokenProgram: TOKEN_PROGRAM_ADDRESS });
 }
 
 function parseVaultAdmin(vault: VaultState, signer?: TransactionSigner) {
